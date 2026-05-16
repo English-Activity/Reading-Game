@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>English Runner Dark</title>
+
+<style>
+body {
+    margin: 0;
+    overflow: hidden;
+    background: #0b1020;
+    font-family: Arial, sans-serif;
+}
+
+canvas {
+    display: block;
+    width: 100vw;
+    height: 100vh;
+    background: radial-gradient(circle at top, #1a2a4a, #0b1020 70%);
+}
+
+/* UI */
+#ui-layer {
+    position: absolute;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+}
+
+.menu-card {
+    background: #111a33;
+    color: white;
+    padding: 25px;
+    border-radius: 15px;
+    text-align: center;
+}
+
+button {
+    background: #2c3e50;
+    color: white;
+    border: none;
+    padding: 12px 25px;
+    border-radius: 20px;
+    margin-top: 10px;
+}
+
+input {
+    padding: 10px;
+    border-radius: 10px;
+    border: none;
+}
+
+/* SCORE */
+.score {
+    position: absolute;
+    top: 10px;
+    left: 10px;
+    color: white;
+    font-weight: bold;
+}
+</style>
+</head>
+
+<body>
+
+<!-- PROFILE -->
+<div id="profile-ui" class="menu-card" style="display:none;">
+    <h2>👤 Enter Name</h2>
+    <input id="nameInput" placeholder="Your name">
+    <br>
+    <button onclick="saveProfile()">Start</button>
+</div>
+
+<!-- MENU -->
+<div id="ui-layer">
+    <div id="start-menu" class="menu-card">
+        <h1>📚 English Runner</h1>
+        <button onclick="initGame()">START</button>
+    </div>
+
+    <div id="game-over" class="menu-card" style="display:none;">
+        <h1>💀 GAME OVER</h1>
+        <p id="final">Score: 0</p>
+        <button onclick="initGame()">Retry</button>
+    </div>
+</div>
+
+<!-- SCORE -->
+<div class="score">
+    <div id="player">👤 Player</div>
+    <div id="score">SCORE: 0</div>
+    <div id="best">BEST: 0</div>
+</div>
+
+<canvas id="game"></canvas>
+
+<script>
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+let w, h, laneW;
+let lanes = [];
+let lane = 1;
+
+let questions = [];
+let score = 0;
+let best = 0;
+
+let player = "";
+let gameOver = false;
+let started = false;
+let spawnTimer;
+
+/* 📚 QUESTIONS */
+const bank = [
+    {q:"He ____ to school every day.", o:["go","goes","gone"], a:1},
+    {q:"Opposite of big?", o:["small","huge","large"], a:0},
+    {q:"Synonym of happy?", o:["sad","joyful","angry"], a:1},
+    {q:"She ____ playing.", o:["is","are","am"], a:0},
+    {q:"Correct spelling?", o:["believe","beleive","belive"], a:0}
+];
+
+/* 👤 PROFILE */
+function loadProfile(){
+    player = localStorage.getItem("wr_name");
+    best = parseInt(localStorage.getItem("wr_best") || "0");
+
+    if(!player){
+        document.getElementById("profile-ui").style.display = "block";
+    }
+    updateUI();
+}
+
+function saveProfile(){
+    let n = document.getElementById("nameInput").value.trim();
+    if(!n) return;
+
+    player = n;
+    localStorage.setItem("wr_name", player);
+
+    document.getElementById("profile-ui").style.display = "none";
+    document.getElementById("start-menu").style.display = "block";
+
+    updateUI();
+}
+
+function updateUI(){
+    document.getElementById("player").innerText = "👤 " + (player || "Player");
+    document.getElementById("best").innerText = "BEST: " + best;
+}
+
+/* 📏 RESIZE */
+function resize(){
+    w = innerWidth;
+    h = innerHeight;
+    canvas.width = w;
+    canvas.height = h;
+
+    laneW = w/3;
+    lanes = [laneW/2, w/2, w - laneW/2];
+}
+window.addEventListener("resize", resize);
+resize();
+
+/* ❓ SPAWN */
+function spawn(){
+    if(gameOver) return;
+
+    let q = bank[Math.floor(Math.random()*bank.length)];
+    questions.push({y:-100, ...q});
+}
+
+/* 🚀 START */
+function initGame(){
+    score = 0;
+    lane = 1;
+    questions = [];
+    gameOver = false;
+    started = true;
+
+    document.getElementById("start-menu").style.display = "none";
+    document.getElementById("game-over").style.display = "none";
+
+    clearInterval(spawnTimer);
+    spawnTimer = setInterval(spawn, 2000);
+
+    loop();
+}
+
+/* 🎮 LOOP */
+function loop(){
+    if(!started || gameOver) return;
+
+    ctx.clearRect(0,0,w,h);
+
+    document.getElementById("score").innerText = "SCORE: " + score;
+    updateUI();
+
+    for(let i=questions.length-1;i>=0;i--){
+        let q = questions[i];
+        q.y += 2.5;
+
+        ctx.fillStyle="white";
+        ctx.font="18px Arial";
+        ctx.textAlign="center";
+        ctx.fillText(q.q, w/2, q.y);
+
+        ctx.font="16px Arial";
+        for(let j=0;j<3;j++){
+            ctx.fillStyle="yellow";
+            ctx.fillText(q.o[j], lanes[j], q.y+40);
+        }
+
+        if(Math.abs(q.y-h*0.8)<40){
+            if(lane===q.a){
+                score+=10;
+            }else{
+                endGame();
+            }
+            questions.splice(i,1);
+        }
+
+        if(q.y>h) questions.splice(i,1);
+    }
+
+    drawPlayer();
+    requestAnimationFrame(loop);
+}
+
+/* 🏃 PLAYER */
+function drawPlayer(){
+    ctx.font="40px Arial";
+    ctx.textAlign="center";
+    ctx.fillText("🏃", lanes[lane], h*0.8);
+}
+
+/* 💀 GAME OVER */
+function endGame(){
+    gameOver=true;
+
+    if(score>best){
+        best=score;
+        localStorage.setItem("wr_best",best);
+    }
+
+    document.getElementById("game-over").style.display="block";
+    document.getElementById("final").innerText="Score: "+score;
+
+    updateUI();
+
+    clearInterval(spawnTimer);
+}
+
+/* 🎮 CONTROLS */
+window.addEventListener("keydown",e=>{
+    if(e.key==="ArrowLeft") lane=Math.max(0,lane-1);
+    if(e.key==="ArrowRight") lane=Math.min(2,lane+1);
+});
+
+let touchX=0;
+window.addEventListener("touchstart",e=>{
+    touchX=e.touches[0].clientX;
+});
+
+window.addEventListener("touchend",e=>{
+    let d=e.changedTouches[0].clientX-touchX;
+    if(d>50) lane=Math.min(2,lane+1);
+    if(d<-50) lane=Math.max(0,lane-1);
+});
+
+loadProfile();
+</script>
+
+</body>
+</html>
